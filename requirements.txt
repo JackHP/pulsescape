@@ -1,0 +1,7 @@
+# Runtime dependencies (pinned). Install: .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+fastapi==0.165.0          # HTTPS server + WebSockets
+uvicorn[standard]==0.54.0 # the server process that runs FastAPI
+numpy==2.5.5              # arrays for signal processing
+scipy==1.18.1             # filters, FFT helpers
+websockets==17.4          # WebSocket client for the phone simulator (comes with uvicorn[standard])
+imageio-ffmpeg==0.8.1     # reads/writes video files for `pulsescape magnify` (opt-in tool; FFmpeg inside)

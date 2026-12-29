@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "about": [
+    "Skin patches: polygons whose corners follow MediaPipe Face Mesh landmarks.",
+    "A corner is a landmark number, or [[landmark, weight], ...] for a point between landmarks (weights sum to 1).",
+    "Left/right are the SUBJECT's. Read by the phone (web/phone/patches.js) and the server (pulsescape/patches.py).",
+    "Check changes with: python -m pulsescape patches-preview docs/patches.png"
+  ],
+  "patches": [
+    {
+      "id": "forehead",
+      "mirror": "forehead",
+      "why": "Mid forehead. The mesh has 3 rows here (hairline, middle, brow tops); this spans from halfway between hairline and middle down to 40% of the way to the brows, keeping ~0.8 cm from hair at both edges.",
+      "corners": [
+        [[67, 0.5], [69, 0.5]],
+        [[109, 0.5], [108, 0.5]],
+        [[10, 0.5], [151, 0.5]],
+        [[338, 0.5], [337, 0.5]],
+        [[297, 0.5], [299, 0.5]],
+        [[299, 0.6], [296, 0.4]],
+        [[337, 0.6], [336, 0.4]],
+        [[151, 0.6], [9, 0.4]],
+        [[108, 0.6], [107, 0.4]],
+        [[69, 0.6], [66, 0.4]]
+      ]
+    },
+    {
+      "id": "cheek_right",
+      "mirror": "cheek_left",
+      "why": "Below the eye (>1 cm under the lower lid), >1 cm from the nose wing and the nasolabial fold (shadows), bottom >1 cm above the mouth corner, away from the steep outer cheek.",
+      "corners": [117, 120, 36, 216, 187]
+    },
+    {
+      "id": "cheek_left",
+      "mirror": "cheek_right",
+      "why": "Mirror of cheek_right.",
+      "corners": [346, 349, 266, 436, 411]
+    }
+  ]
+}

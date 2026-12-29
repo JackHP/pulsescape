@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en" data-look="walk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Added to the home screen (Share > Add to Home Screen) it opens without Safari's bars: the
+     whole screen is the page, which is what a screen recording should show. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pulsescape">
+<meta name="theme-color" content="#18191a">
+<title>Pulsescape</title>
+<link rel="stylesheet" href="/ui/tokens.css">
+<!--
+  The walking page: the phone in the new look, and the page the server's front door leads to
+  (its name comes from its first use, a heart rate found while walking about). Beside /phone/ and /phone/next.html, which
+  are untouched. The SAME script measures (main.js), so what is measured, sent and kept is the
+  same; every part it writes to is here under the same name. walk.js draws the rest:
+
+    the plate     at the top, said once: PULSESCAPE, EXPERIMENTAL, ESTIMATES ONLY, NOT A MEDICAL DEVICE
+    the picture   the camera, with what the working page draws on it: the face's points and the
+                  outlines of the patches of skin that are measured (main.js)
+    the panel     fixed, opaque, there from the first moment: three flag windows and a note, the
+                  estimated heart rate (as in the clip: large, thin digits), HOW SURE (the four
+                  states as a level, filled up to the current one), the pulse in the skin's
+                  colour (the wave the rate is read from), START / STOP, SETUP, the time running
+    setup         SETUP opens it over the picture, which is blurred behind it: front or rear camera,
+                  lens, picture size, the camera's own controls, the shot, what is drawn on the
+                  picture, where the recording goes, the builder's numbers
+    far           "Far, on a tripod" (chosen by itself with a telephoto lens): a face of a few dozen
+                  pixels. Its points and patches would cover it, so they go off; instead the face is
+                  shown enlarged in a window, on the side of the picture the face is not on. The
+                  window says how wide the face is in the picture's pixels and how far away (the
+                  distance you typed: entered, not measured; a key in the window asks for it
+                  until you have). A dimension line under the face marks which face it is, and
+                  the zoom sits along the bottom of the picture.
+
+  Why the panel never changes size or brightness: at arm's length this screen is one of the
+  lamps on the face. A panel that grew, faded in or flashed would be measured as pulse.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: var(--body); overflow: hidden; overscroll-behavior: none; }
+  /* the drawing is 390 wide and scaled to the phone's width as a whole (walk.js sets --s) */
+  :root { color-scheme: dark; --t-label: 11px; --t-text: 14px; --s: 1; --top: 38px; --panel: 318px;
+    --quiet: #96938b; /* a name that is not in force: quiet, but still read at arm's length (at least 4.5 to 1) */ }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  #root { position: fixed; inset: 0; font-family: var(--font); color: var(--figure); background: var(--body); }
+  .engraved { font-stretch: 100%; letter-spacing: 0.1em; }
+
+  /* ---- the plate, at the top (under the status bar) ---- */
+  #plate {
+    position: absolute; top: env(safe-area-inset-top); left: 50%; width: 390px; height: var(--top);
+    transform-origin: 50% 0; transform: translateX(-50%) scale(var(--s));
+    padding: 6px 16px 0; display: grid; grid-template-columns: 1fr auto; row-gap: 3px; color: var(--settling);
+  }
+  #plate .name { color: var(--figure); font-stretch: 125%; font-weight: 700; letter-spacing: 0.2em; }
+  #plate span:nth-child(even) { text-align: right; }
+
+  /* ---- the picture: between the plate and the panel. The camera's picture fills it and is cut
+          at the top and bottom (or the sides), never squeezed; what is cut off is not measured
+          any differently. A tap still lands where it was meant (main.js measures the picture's
+          own box). ---- */
+  #picture, #sheet {
+    position: absolute; left: 0; right: 0;
+    top: calc(env(safe-area-inset-top) + var(--top) * var(--s));
+    bottom: calc(var(--panel) * var(--s) + env(safe-area-inset-bottom));
+  }
+  #picture { container-type: size; background: #0c0d0e; overflow: hidden; }
+  #stage {
+    position: absolute; left: 50%; top: 50%; aspect-ratio: var(--aspect, 0.5625);
+    width: max(100cqw, calc(100cqh * var(--aspect, 0.5625)));
+    transform: translate(-50%, -50%) scaleX(-1);   /* the front camera is shown as in a mirror */
+    background: #000;
+  }
+  #stage.unmirrored { transform: translate(-50%, -50%); }
+  #stage video, #stage canvas, #marks { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+  #stage video { object-fit: contain; }
+  #pulse { filter: blur(6px); visibility: hidden; }
+  /* the marks are words and lines for the reader, never mirrored (far: a dimension line under the face) */
+  #marks { transform: scaleX(-1); pointer-events: none; overflow: visible; }
+  #stage.unmirrored #marks { transform: none; }
+  #marks text { font-family: var(--font); font-weight: 600; font-size: 14px; fill: #f3f0e8; paint-order: stroke; stroke: rgba(0, 0, 0, 0.7); stroke-width: 3px; font-variant-numeric: tabular-nums; }
+  #marks .line { stroke: #f3f0e8; fill: none; }
+
+  /* far, on a tripod: the face enlarged in a window at the top (on the side the face is not on:
+     walk.js sets .left), its width and distance under it, the zoom along the bottom */
+  #loupe, #zoombar { display: none; position: absolute; z-index: 1; }
+  body.far:not(.idle) #loupe { display: block; }
+  body.far:not(.idle) #zoombar:not([hidden]) { display: flex; }
+  #loupe { top: 10px; right: 10px; width: 150px; padding: 7px 8px 8px; background: var(--body); border: 1px solid var(--engrave); }
+  #loupe .engraved { display: block; font-size: var(--t-label); }
+  #loupe.left { right: auto; left: 10px; }
+  #loupe canvas { display: block; width: 132px; height: 132px; margin-top: 6px; background: repeating-linear-gradient(135deg, var(--faint) 0 3px, transparent 3px 9px); }
+  #loupe-facts { margin-top: 7px; color: var(--figure); font: 500 var(--t-text)/18px var(--font); font-variant-numeric: tabular-nums; }
+  #loupe-facts span { display: block; white-space: nowrap; }
+  #loupe-facts span:empty { display: none; }
+  #loupe-distance { display: block; width: 100%; height: 34px; margin-top: 7px; padding: 0; font-size: var(--t-label); }
+  #loupe-distance[hidden] { display: none; }
+  #zoombar { left: 10px; right: 10px; bottom: 10px; height: 44px; align-items: center; gap: 12px; padding: 0 12px; background: var(--body); border: 1px solid var(--engrave); }
+  #zoombar .engraved { font-size: var(--t-label); }
+  #zoombar input { flex: 1; min-width: 0; accent-color: #c8c4ba; }
+  #zoombar output { min-width: 2.6em; text-align: right; color: var(--figure); font: 500 var(--t-text) var(--font); font-variant-numeric: tabular-nums; }
+
+  /* Setup open: the picture behind it blurred (only on screen: what is measured is the camera's own copy) */
+  #picture { transition: filter 160ms ease-out; }
+  body.setup-open #picture { filter: blur(18px); }
+
+  /* before Start: what this is, in the picture's place */
+  #intro { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: center; gap: 14px; padding: 0 28px 8px; background: var(--body); }
+  body.idle #intro { display: flex; }
+  #intro h1 { margin: 0 0 4px; font: 500 24px/1.2 var(--font); font-stretch: 92%; color: var(--figure); }
+  #intro p { margin: 0; font: 500 var(--t-text)/1.45 var(--font); color: var(--label); max-width: 330px; }
+  #intro p.agree { color: var(--figure); }
+  #intro > div { display: contents; }   /* (the gaps are #intro's) */
+  #intro > div[hidden] { display: none; }
+  #intro ol { margin: 0; padding-left: 20px; font: 500 var(--t-text)/1.45 var(--font); color: var(--label); max-width: 330px; }
+  #intro li { margin: 0 0 10px; }
+  /* a small phone: the consent line and what to do must be seen, so the explaining goes; it scrolls if still too long */
+  @media (max-height: 640px) {
+    #intro { justify-content: safe center; overflow-y: auto; gap: 10px; }
+    #intro h1 { font-size: 19px; }
+    #intro .explains { display: none; }
+  }
+
+  /* lying on its side there is no room for the picture above the panel: say so, instead of half a page */
+  #turn { display: none; position: fixed; inset: 0; z-index: 3; place-items: center; background: var(--body);
+    font: 500 20px/1.3 var(--font); color: var(--figure); text-align: center; }
+  @media (orientation: landscape) and (max-height: 520px) { #turn { display: grid; } }
+
+  /* ---- the panel: a fixed drawing, 390 wide, scaled to the phone's width ---- */
+  #panel {
+    position: absolute; left: 50%; bottom: env(safe-area-inset-bottom); width: 390px; height: var(--panel);
+    transform-origin: 50% 100%; transform: translateX(-50%) scale(var(--s));
+    background: var(--body); border-top: 1px solid var(--edge-dark);
+  }
+  #root::after {   /* the strip under the panel on phones with a home bar: the same surface */
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: env(safe-area-inset-bottom); background: var(--body);
+  }
+  #panel > * { position: absolute; }
+
+  #flags { left: 16px; top: 10px; gap: 8px; }
+  #flags .flag { width: 114px; height: 26px; }
+  #flags .flag .what { padding-left: 9px; color: var(--quiet); }
+  #flags .flag .down { gap: 7px; }
+  #flags .flag .down::before { width: 14px; background: repeating-linear-gradient(135deg, var(--figure) 0 4px, var(--body) 4px 8px); }
+  #flags .flag .down span { font-size: var(--t-label); font-stretch: 100%; letter-spacing: 0.06em; }
+  #note { left: 16px; top: 40px; width: 358px; height: 36px; overflow: hidden; display: flex; align-items: center; }
+  #note .value { font-size: var(--t-text); line-height: 18px; color: var(--label); }
+
+  /* the estimated heart rate: large, thin digits, as in the clip */
+  #rate-name { left: 16px; top: 84px; }
+  #rate { left: 16px; top: 104px; width: 206px; height: 86px; display: flex; align-items: flex-end; gap: 10px; }
+  #bpm {
+    font-family: var(--font); font-stretch: 70%; font-weight: 300; font-size: 108px; line-height: 0.74;
+    font-variant-numeric: tabular-nums lining-nums; color: var(--figure); white-space: nowrap; padding-bottom: 1px;
+  }
+  /* how sure the number is shows in how it is drawn (web/ui/numeral.js formOf): no number yet =
+     hatched blocks, a best guess = outline only, likely = grey, clear = solid */
+  #bpm[data-form="outline"] { color: transparent; -webkit-text-stroke: 1.4px var(--figure); }
+  #bpm[data-form="grey"] { color: var(--settling); }
+  #bpm[data-form="solid"] { color: var(--figure); }
+  #bpm i { display: inline-block; width: 0.4em; height: 0.72em; margin: 0 0.03em; background: repeating-linear-gradient(135deg, var(--faint) 0 3px, transparent 3px 9px); }
+  #unit { display: flex; flex-direction: column; gap: 3px; padding-bottom: 2px; white-space: nowrap; }
+  #count { color: var(--figure); text-transform: none; min-height: 13px; }
+  #rate.is-old #bpm { color: var(--old); -webkit-text-stroke-color: var(--old); }
+  #rate.is-old #bpm[data-form="outline"] { color: transparent; }
+
+  /* HOW SURE: the four states as a level, the lowest at the bottom; the bars fill up to the
+     current state and its name is lit (web/ui/numeral.js createLadder) */
+  #sure-name { left: 240px; top: 84px; }
+  #ladder { left: 240px; top: 102px; width: 134px; flex-direction: column-reverse; gap: 5px; }
+  #ladder span {
+    display: flex; align-items: center; gap: 10px; height: 17px; padding: 0; border: 0;
+    font-size: var(--t-label); font-stretch: 100%; letter-spacing: 0.08em;
+  }
+  #ladder span::before { content: ""; flex: none; width: 30px; height: 9px; background: var(--engrave); }
+  #ladder span.reached::before { background: var(--figure); }
+  #ladder span:not(.on) { color: var(--quiet); }
+  #ladder.is-old span.on { color: var(--old); }
+  #ladder.is-old span.reached::before { background: var(--old); }
+
+  /* the pulse in the skin's colour: the wave the rate is read from (walk.js draws it) */
+  #trace { left: 16px; top: 198px; width: 358px; height: 62px; overflow: hidden; }
+  #trace .engraved { position: absolute; left: 10px; top: 7px; font-size: var(--t-label); }
+  #trace canvas { position: absolute; left: 0; top: 0; width: 358px; height: 62px; }
+
+  #controls { left: 16px; top: 266px; width: 358px; height: 44px; display: flex; gap: 8px; align-items: center; }
+  #controls button {
+    all: unset; box-sizing: border-box; flex: none; width: 120px; height: 44px; text-align: center; cursor: pointer;
+    font: 600 var(--t-label)/41px var(--font); font-stretch: 118%; letter-spacing: 0.12em; text-transform: uppercase; color: var(--figure);
+    background: var(--key); border: 1px solid var(--key-edge); border-bottom-width: 2px; border-radius: 2px;
+  }
+  #controls button.main, #controls button[aria-expanded="true"] { color: var(--on-figure); background: var(--figure); border-color: var(--figure); }
+  #controls button:disabled { opacity: 0.5; }
+  #controls button[hidden] { display: none; }
+  #running { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  #running .value { font-size: var(--t-text); }
+
+  /* ---- setup: over the picture while you set things up; the plate and the panel stay ---- */
+  #sheet { background: rgba(24, 25, 26, 0.62); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 16px 28px; z-index: 2;
+    font: 500 var(--t-text)/1.4 var(--font); color: var(--label); border-bottom: 1px solid var(--engrave); }
+  #sheet[hidden] { display: none; }
+  #sheet-head { position: sticky; top: -12px; z-index: 1; display: flex; align-items: center; justify-content: space-between;
+    margin: -12px -16px 0; padding: 12px 16px 10px; background: rgba(24, 25, 26, 0.94); }
+  #sheet-head .name { color: var(--figure); font-stretch: 125%; font-weight: 700; letter-spacing: 0.2em; }
+  #sheet h2 { all: unset; display: block; margin: 22px 0 8px;   /* (all: unset takes the engraving off: put back) */
+    font: 600 var(--t-label)/1.2 var(--font); font-stretch: 100%; letter-spacing: 0.1em; text-transform: uppercase; color: var(--label); }
+  #sheet .choices { flex-wrap: wrap; gap: 8px; }
+  #sheet p { margin: 8px 0; }
+  #sheet .key { height: 44px; font-size: var(--t-label); }
+  #sheet .key:disabled { opacity: 0.5; }
+  #sheet .key[hidden] { display: none; }
+  #sheet .choices button { height: 44px; font-size: var(--t-label); padding: 0 12px; }
+  #sheet .choices button:disabled { opacity: 0.5; cursor: default; }
+  #sheet .keys { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  #sheet .row { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 6px 0; }
+  #sheet .row > span:first-child { flex: none; max-width: 45%; }
+  #sheet .row select, #sheet .row input[type=range], #sheet .row input[type=number] { flex: 1; min-width: 0; }
+  #sheet select, #sheet input[type=number] {   /* 16 px: Safari zooms the whole page in when one taps anything smaller */
+    font: 500 16px var(--font); color: var(--figure); height: 44px; padding: 0 10px; border-radius: 2px;
+    background: var(--window); border: 0; border-top: 1px solid var(--edge-dark); border-bottom: 1px solid var(--edge-light);
+  }
+  #sheet input[type=range] { accent-color: #c8c4ba; }
+  #sheet input[type=checkbox] { width: 26px; height: 26px; margin-left: auto; accent-color: #c8c4ba; }
+  #sheet output { min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--figure); }
+  #sheet .bad, #note.bad .value { color: var(--figure); }
+  #sheet .rule { height: 1px; background: var(--engrave); margin: 22px 0 0; }
+  #sheet .readout { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--engrave); }
+  #sheet .readout > span:last-child { color: var(--figure); text-align: right; font-variant-numeric: tabular-nums; }
+  #builder[hidden], #pulse-panel[hidden], #kept[hidden], #far-note[hidden], #camera-panel[hidden], #camera-table[hidden], #aim[hidden], #tour-status[hidden], #lens-later[hidden] { display: none; }
+  #status { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin: 8px 0; }
+  #status div { display: flex; justify-content: space-between; gap: 8px; }
+  #status .label { color: var(--old); }
+  #status span:last-child { color: var(--figure); font-variant-numeric: tabular-nums; text-align: right; }
+  #aim-bar { height: 6px; background: var(--window); overflow: hidden; }
+  #aim-fill { height: 100%; width: 0; background: var(--label); }
+  #camera-table { width: 100%; border-collapse: collapse; }
+  #camera-table th { text-align: left; color: var(--old); font-weight: 500; }
+  #camera-table td, #camera-table th { padding: 4px 4px 4px 0; vertical-align: top; border-top: 1px solid var(--engrave); }
+  #pulse-panel label { display: flex; align-items: center; gap: 10px; }
+  #pulse-panel input { flex: 1; }
+</style>
+</head>
+<body class="idle">
+<div id="root">
+  <header id="plate" class="engraved"><span class="name">Pulsescape</span><span>Experimental</span><span>Estimates only</span><span>Not a medical device</span></header>
+
+  <div id="picture">
+    <div id="stage">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="frame"></canvas>
+      <canvas id="pulse"></canvas>
+      <canvas id="overlay"></canvas>
+      <svg id="marks" aria-hidden="true"></svg>
+    </div>
+    <div id="loupe" aria-label="The face, enlarged"><span class="engraved">Face, enlarged</span><canvas width="264" height="264"></canvas>
+      <div id="loupe-facts"><span id="loupe-px"></span><span id="loupe-m"></span></div>
+      <button id="loupe-distance" class="key" type="button">Enter distance</button></div>
+    <div id="zoombar" hidden><span class="engraved">Zoom</span><input id="zoom" type="range" min="1" max="10" step="0.1" value="1" aria-label="Zoom"><output id="zoom-value">1.0</output></div>
+    <div id="intro">
+      <div id="about">
+        <h1>A heart rate from the camera's picture of a face.</h1>
+        <p class="explains">Estimated from tiny changes in the skin's colour with each heartbeat. The video never leaves the phone.</p>
+        <p>Hold the phone at face height, about 40 cm away, in steady light, and keep still. A first guess takes up to about 12 seconds.</p>
+        <p>How sure says how far to trust it. A best guess is often wrong.</p>
+        <p class="agree">Measure only people who know and agree.</p>
+      </div>
+      <div id="trouble" role="alert" hidden><h1></h1><ol></ol></div>
+    </div>
+  </div>
+
+  <section id="sheet" hidden aria-label="Setup">
+    <div id="sheet-head"><span class="engraved name">Setup</span><button id="sheet-done" class="key">Done</button></div>
+
+    <h2 class="engraved">Camera</h2>
+    <div class="choices" id="facing">
+      <button id="face-front" aria-pressed="true">Front</button>
+      <button id="face-rear" aria-pressed="false">Rear</button>
+    </div>
+    <p>Front: your own face. Rear: yourself from a tripod, or someone who has agreed.</p>
+    <p id="lens-later">The lenses, the picture size and the camera's own controls are listed here once the camera runs.</p>
+    <div id="camera-panel" hidden>
+      <p id="camera-summary">Camera</p>
+      <label class="row"><span>Lens</span><select id="camera-select"></select></label>
+      <label class="row"><span>Picture size</span><select id="camera-size">
+        <option value="1280x720">1280 x 720 (usual)</option>
+        <option value="1920x1080">1920 x 1080 (slower)</option>
+        <option value="3840x2160">3840 x 2160 (much slower)</option>
+      </select></label>
+      <h2 class="engraved">The camera's own controls</h2>
+      <div id="camera-controls"></div>
+      <p id="camera-said"></p>
+    </div>
+
+    <h2 class="engraved">The shot</h2>
+    <div class="choices" id="shots">
+      <button id="shot-near" aria-pressed="true">At arm's length</button>
+      <button id="shot-far" aria-pressed="false">Far, on a tripod</button>
+    </div>
+    <p id="shot-said"></p>
+    <label class="row"><span>Distance, if you know it</span>
+      <input id="distance" type="number" inputmode="decimal" min="0" max="2000" step="any" placeholder="metres"></label>
+    <p>Shown with the enlarged face, as entered by you. The phone does not measure distance.</p>
+
+    <h2 class="engraved">On the picture</h2>
+    <div class="choices" id="views">
+      <button id="view-mesh" aria-pressed="true" disabled>Points and patches</button>
+      <button id="view-pulse" aria-pressed="false" disabled>Pulse</button>
+      <button id="view-none" aria-pressed="false" disabled>Nothing</button>
+    </div>
+    <p id="views-said">Points and patches: where the face is followed, and the patches of skin measured. Chosen once the camera runs.</p>
+    <!-- main.js's own switches for these: pressed by the keys above, never shown. On this page
+         the points and patches are on from the start (main.js: not NEW_LOOK), so: "Hide overlay". -->
+    <div hidden><button id="toggle-dots" disabled>Hide overlay</button><button id="toggle-pulse" disabled>Show pulse</button></div>
+    <div id="pulse-panel" hidden>
+      <p id="pulse-status"></p>
+      <label>Amplified <span><span id="pulse-gain-label"></span> x</span>
+        <input id="pulse-gain" type="range" min="30" max="400" step="10" value="200"></label>
+      <p>Each heartbeat's flush on the face, made visible. The real change is about a thousandth of
+        the skin's brightness, so it is amplified. On this screen only: nothing extra is sent or stored.</p>
+    </div>
+
+    <h2 class="engraved">A face far away</h2>
+    <p>A small face is looked for all over the picture. Tap it on the picture to look only there.
+      If nothing is found there for about 8 seconds, the rest of the picture is looked at as well.</p>
+    <p id="far-note" hidden>Looking where you tapped first.</p>
+    <div class="keys"><button id="far-everywhere" class="key">Look everywhere</button></div>
+
+    <h2 class="engraved">The recording</h2>
+    <p>Numbers only: the colour of each patch of skin and where the face is. Never the video.</p>
+    <div class="readout"><span>Kept</span><span id="st-rec">–</span></div>
+    <div class="readout"><span>Link to the PC</span><span id="st-link">idle</span></div>
+    <div class="readout"><span>Works without the PC</span><span id="st-offline">–</span></div>
+    <div id="kept" hidden>
+      <p id="kept-text"></p>
+      <div class="keys">
+        <button id="kept-send" class="key">Send to the PC</button>
+        <button id="kept-delete" class="key">Delete from this phone</button>
+      </div>
+    </div>
+
+    <div class="rule"></div>
+    <div class="keys"><button id="builder-key" class="key" aria-pressed="false">Technical numbers</button></div>
+    <div id="builder" hidden>
+      <p id="message">Tap Start.</p>
+      <div id="status">
+        <div><span class="label">Face</span><span id="st-face">–</span></div>
+        <div><span class="label">FPS</span><span id="st-fps">–</span></div>
+        <div><span class="label">ms a frame</span><span id="st-proc">–</span></div>
+        <div><span class="label">Sent</span><span id="st-sent">0</span></div>
+        <div><span class="label">Screen awake</span><span id="st-wake">–</span></div>
+        <div><span class="label">Round trip</span><span id="st-rtt">–</span></div>
+        <div><span class="label">Motion sensors</span><span id="st-motion">–</span></div>
+      </div>
+      <div id="aim" hidden>
+        <div id="aim-bar"><div id="aim-fill"></div></div>
+        <p id="aim-text">–</p>
+        <p id="aim-estimate"></p>
+      </div>
+      <p id="patch-info"></p>
+      <p id="tour-status" hidden></p>
+      <p id="camera-lock-summary"></p>
+      <table id="camera-table" hidden>
+        <thead><tr><th>Control</th><th>Safari offers</th><th>Result</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="camera-notes"></p>
+      <p id="camera-help">Changing camera, size or zoom changes the picture, so the measurement starts settling
+        again. For someone at a distance: rear camera, the phone on a stand, zoom until the face fills
+        about half the picture.</p>
+    </div>
+    <!-- Not on this page (no reference rate is typed into the new screens).
+         main.js still looks for these, so they stay, unseen. -->
+    <div hidden><input id="ref-bpm" type="number"><button id="ref-send"></button><output id="ref-said"></output></div>
+  </section>
+
+  <div id="panel">
+    <div id="flags"></div>
+    <div id="note" role="status"><span class="value"></span></div>
+    <span id="rate-name" class="engraved">Estimated heart rate</span>
+    <div id="rate">
+      <div id="bpm" data-form="hatched"><i></i><i></i></div>
+      <div id="unit" class="engraved"><span>Beats</span><span>a minute</span><span id="count"></span></div>
+    </div>
+    <span id="sure-name" class="engraved">How sure</span>
+    <div id="ladder"></div>
+    <div id="trace" class="window"><canvas></canvas><span class="engraved">Pulse in the skin's colour, whole face</span></div>
+    <div id="controls">
+      <button id="start" class="main">Start</button>
+      <button id="stop" class="main" hidden>Stop</button>
+      <button id="setup-key" aria-expanded="false" aria-controls="sheet">Setup</button>
+      <div id="running"><span class="engraved">Running</span><span class="value" id="running-time">0:00</span></div>
+    </div>
+  </div>
+</div>
+<div id="turn">Turn the phone upright.</div>
+<script type="module" src="main.js"></script>
+<script type="module" src="walk.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Keep line endings consistent (LF in the repo and working tree) so patches and
+# diffs behave the same everywhere. PowerShell scripts stay CRLF for Windows.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary data that must never be line-ending converted
+*.bin binary
+*.task binary
+*.wasm binary
+*.png binary
+*.jpg binary

@@ -1,0 +1,56 @@
+{
+ "note": "What an iPhone (Safari 27.0.1) reported for its front camera: track.getCapabilities() and track.getSettings(). Device ids shortened.",
+ "capabilities": {
+  "aspectRatio": {
+   "max": 4032,
+   "min": 0.000248015873015873
+  },
+  "backgroundBlur": [
+   false
+  ],
+  "deviceId": "299C",
+  "facingMode": [
+   "user"
+  ],
+  "focusDistance": {
+   "min": 0.2
+  },
+  "frameRate": {
+   "max": 60,
+   "min": 1
+  },
+  "groupId": "8DC5",
+  "height": {
+   "max": 4032,
+   "min": 1
+  },
+  "powerEfficient": [
+   false
+  ],
+  "whiteBalanceMode": [
+   "manual",
+   "continuous"
+  ],
+  "width": {
+   "max": 4032,
+   "min": 1
+  },
+  "zoom": {
+   "max": 10,
+   "min": 1
+  }
+ },
+ "settings": {
+  "aspectRatio": 0.5625,
+  "backgroundBlur": false,
+  "deviceId": "299C",
+  "facingMode": "user",
+  "frameRate": 30,
+  "groupId": "8DC5",
+  "height": 1280,
+  "powerEfficient": false,
+  "whiteBalanceMode": "manual",
+  "width": 720,
+  "zoom": 1
+ }
+}

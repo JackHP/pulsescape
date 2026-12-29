@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pulsescape · send a 3D scan</title>
+  <style>
+    :root { color-scheme: dark; --ok: #3fb950; --bad: #f85149; --dim: #8b949e; }
+    * { box-sizing: border-box; }
+    body { font: 16px/1.45 -apple-system, system-ui, sans-serif; margin: 0;
+           padding: max(14px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+           background: #0b0f14; color: #e6edf3; }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    p { margin: 8px 0; }
+    .dim { color: var(--dim); font-size: 14px; }
+    .ok { color: var(--ok); } .bad { color: var(--bad); }
+    ol { padding-left: 22px; margin: 8px 0 16px; }
+    li { margin: 4px 0; }
+    label.pick { display: block; text-align: center; font-weight: 600; font-size: 17px; background: #2f81f7; color: #fff;
+                 border-radius: 10px; padding: 14px; margin: 16px 0 10px; }
+    label.pick input { display: none; }
+    #bar { height: 10px; border-radius: 5px; background: #21262d; overflow: hidden; margin: 10px 0; }
+    #fill { height: 100%; width: 0; background: #2f81f7; transition: width 0.2s; }
+    #state { font-weight: 600; min-height: 3em; }
+    a { color: #58a6ff; }
+  </style>
+</head>
+<body>
+  <h1>Send a 3D scan of your face to the PC</h1>
+  <p class="dim">The file goes straight from this phone to your PC over your own Wi-Fi. It is kept on the PC only
+    (in the folder <code>scans</code>) and goes nowhere else.</p>
+  <ol>
+    <li>In Scaniverse, choose <b>Classic</b>, then scan in <b>Mesh</b> mode (not Splat). The <b>New</b> version sends
+      the scan to its maker's servers to build the model; Classic builds it on the phone.</li>
+    <li>Export as <b>GLB</b> and choose <b>Save to Files</b>.</li>
+    <li>Choose that file here.</li>
+  </ol>
+  <label class="pick">Choose the .glb file<input id="file" type="file"></label>
+  <div id="bar" hidden><div id="fill"></div></div>
+  <p id="state" class="dim">Nothing sent yet.</p>
+  <p class="dim"><a href="/phone/walk.html">To the camera page</a></p>
+  <p class="dim">Experimental. Not a medical device. Scan only people who know and agree.</p>
+  <script type="module" src="scan.js"></script>
+</body>
+</html>

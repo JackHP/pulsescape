@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulsescape: the new desktop screen (preview)</title>
+<link rel="stylesheet" href="/ui/tokens.css">
+<!--
+  The new desktop screen, while it is being built.
+  LIVE by default: it listens to the server, and sends it only what you
+  press in Setup (replay, stop, the method, saving or choosing a baseline) and where
+  you drag the recording's slider to. The working viewer is untouched at /viewer/.
+
+  Keys:  S  setup (a recording to replay, the method, a baseline, your 3D scan)
+         A  before / after: the chosen baseline's face beside the face of now
+         P  paper / graphite     B  the builder's row
+  ?demo=1  the still from step 1, with made-up demo data and no connection;
+           there also 1 2 3 4 (the four states) and F (a flag drops), or in the
+           address: ?demo=1&state=likely&flag=1&view=strength&phase=0
+  ?setup=1 opens with the Setup sheet showing; ?pair=1 with before / after.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: var(--body); overflow: hidden; }
+  /* One fixed drawing, 1920 x 1080, scaled as a whole to the window: nothing
+     reflows, so nothing can shift while it runs or while it is recorded. */
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; background: var(--body); font-family: var(--font); }
+  #stage > * { position: absolute; }
+
+  .plate { left: 36px; top: 26px; }
+  #flags { right: 36px; top: 18px; }
+  #setup { right: 740px; top: 15px; }
+
+  /* ---- the setup sheet: laid over the reading while you set things up; it takes no room of its own ---- */
+  #sheet { left: 36px; top: 84px; width: 560px; height: 762px; background: var(--body); z-index: 2; }
+  #sheet[hidden] { display: none; }
+  #sheet > * { position: absolute; left: 0; }
+  #sheet .rule { width: 560px; height: 1px; background: var(--engrave); }
+  #rec { top: 34px; width: 420px; }
+  #speed { top: 34px; left: 430px; width: 130px; }
+  #play { top: 86px; width: 180px; }
+  #stop { top: 86px; left: 190px; width: 130px; }
+  #sourcesaid { top: 94px; left: 340px; width: 220px; color: var(--label); }
+  #methods { top: 186px; display: flex; gap: 10px; }
+  #methods .key { width: 120px; }
+  #baselinesel { top: 280px; width: 560px; }
+  #baselinename { top: 330px; width: 370px; }
+  #baselinesave { top: 330px; left: 380px; width: 180px; }
+  #baselinenote { top: 380px; width: 560px; height: 22px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--label); }
+  #shapesel { top: 476px; width: 560px; }
+  #scanadd { top: 526px; }
+  #scanbox { top: 580px; width: 560px; }
+  #scanbox[hidden] { display: none; }
+  #scannote { font: 500 var(--t-text)/1.4 var(--font); color: var(--label); height: 96px; overflow: hidden; }
+  #scannote.warn, #scannote.accent { color: var(--figure); }
+  #scanactions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  #scanactions button {
+    all: unset; box-sizing: border-box; cursor: pointer; height: 40px; padding: 0 16px; white-space: nowrap;
+    font: 600 var(--t-label)/38px var(--font); font-stretch: 112%; letter-spacing: 0.1em; text-transform: uppercase; color: var(--figure);
+    background: var(--key); border: 1px solid var(--key-edge); border-bottom-width: 2px; border-radius: 2px;
+  }
+  #scanactions button:hover { background: var(--key-lit); }
+  #scanactions button.primary { background: var(--figure); color: var(--on-figure); border-color: var(--figure); }
+  #done { top: -10px; left: 430px; width: 130px; }
+
+  /* ---- left: the reading ---- */
+  #rate { left: 36px; top: 84px; width: 560px; height: 762px; }
+  #rate > * { position: absolute; left: 0; right: 0; }
+  #rate .head { top: 0; display: flex; justify-content: space-between; }
+  #numeral { top: 28px; height: 330px; --numeral-size: 372px; }
+  /* under the numeral, each part with its name: how sure, what the two halves are, the methods */
+  #surelabel { top: 376px; }
+  #ladder { top: 400px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  #halves { top: 446px; font-size: 15px; line-height: 1.35; color: var(--label); }
+  #methodslabel { top: 516px; }
+  #scale { top: 542px; height: 140px; }
+  #scale text { font-family: var(--font); }
+  #note { top: 690px; height: 72px; display: flex; align-items: center; padding: 0 18px; box-sizing: border-box; }
+  #note .value { line-height: 1.35; }
+
+  /* ---- right: the face, on its own dark plate in either look ---- */
+  #face {
+    left: 628px; top: 84px; width: 1256px; height: 762px; background: var(--plate); border-radius: 2px;
+    border-top: 1px solid var(--edge-dark); border-bottom: 1px solid var(--edge-light); box-sizing: border-box;
+    --label: #c8c4ba; --figure: #f3f0e8; --old: #6f6d68; --engrave: #3b3c3f; --brass: #a08c68;
+    --key: #36383c; --key-edge: #5a5c61; --key-lit: #44464b; --on-figure: #131415;
+  }
+  #face > * { position: absolute; }
+  #face3d { left: 150px; top: 0; width: 956px; height: 100%; touch-action: none; cursor: grab; }
+  #views { left: 28px; top: 26px; }
+  #caption { left: 28px; bottom: 24px; width: 420px; }
+  #caption .value { display: block; margin-top: 8px; color: var(--label); font-size: 15px; line-height: 1.35; }
+  #last { left: 598px; top: 26px; visibility: hidden; }
+  #region { right: 28px; top: 26px; width: 340px; }
+  #region .row { display: flex; justify-content: space-between; align-items: baseline; height: 28px; }
+  #region .value { font-size: 15px; }
+  #face.is-old #last { visibility: visible; }
+  #face.is-old #face3d { opacity: 0.45; }
+  #key { right: 28px; bottom: 24px; width: 340px; }
+  #key .row { display: flex; align-items: center; gap: 12px; height: 28px; }
+  #key .row .engraved { font-stretch: 104%; letter-spacing: 0.08em; white-space: nowrap; }   /* the longest must fit on one line */
+  #key .sw { width: 34px; height: 12px; flex: none; }
+  #key .bar { height: 12px; margin: 6px 0 4px; }
+  #key .ends { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  #key .ends.num { font: 500 14px/1 var(--font); color: var(--label); font-variant-numeric: tabular-nums; margin-bottom: 12px; }
+
+  /* ---- before and after: two faces, each in half of the one face's place. The key beside the
+          face switches; while it stays as it is, nothing moves. ---- */
+  #pair { left: 28px; top: 344px; }
+  #face3dbefore { left: 190px; top: 70px; width: 470px; height: 600px; touch-action: none; cursor: grab; display: none; }
+  #pairsays { left: 0; top: 0; display: none; }
+  #pairsays > div { position: absolute; top: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pairsays .value { display: block; margin-top: 8px; color: var(--label); font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+  #saybefore { left: 230px; width: 420px; }
+  #saynow { left: 700px; width: 60px; }
+  #face[data-pair="1"] #face3dbefore, #face[data-pair="1"] #pairsays { display: block; }
+  #face[data-pair="1"] #face3d { left: 660px; top: 70px; width: 470px; height: 600px; }
+  #face[data-pair="1"] #last { left: 774px; }
+
+  /* ---- the slider: where in the recording a replay is. Drag it and the replay goes on from
+          there. Its name, the time it is at, the track, the recording's length; the track ends
+          where the band's strip below it ends ("now"). Its place is always kept: without a
+          recording it is an empty track. ---- */
+  #scrub { left: 36px; top: 852px; width: 1848px; height: 28px; }
+  #scrub > * { position: absolute; }
+  #scrublabel { left: 16px; top: 6px; color: var(--faint); }
+  #scrub.on #scrublabel { color: var(--label); }
+  #scrubat { left: 170px; top: 4px; width: 60px; text-align: right; }
+  #scrubend { left: 1806px; top: 4px; color: var(--label); }
+  #scrubtrack { left: 246px; top: 10px; width: 1542px; height: 6px; }
+  #scrubdone { width: 0; height: 100%; background: var(--label); }
+  /* The control itself is the browser's own slider (so the keyboard works), with nothing of it
+     drawn but the handle: 14 px wide, and the slider 14 px wider than the track, so that the
+     handle's middle runs from one end of the track to the other. */
+  #scrubber { left: 239px; top: 0; width: 1556px; height: 28px; margin: 0; padding: 0; -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; }
+  #scrubber::-webkit-slider-runnable-track { height: 28px; background: transparent; }
+  #scrubber::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 14px; height: 26px; margin-top: 1px; background: var(--figure); border: 1px solid var(--figure); border-radius: 2px; }
+  #scrubber::-moz-range-track { height: 28px; background: transparent; }
+  #scrubber::-moz-range-thumb { box-sizing: border-box; width: 14px; height: 26px; background: var(--figure); border: 1px solid var(--figure); border-radius: 2px; }
+  #scrubber:focus-visible { outline: 1px solid var(--label); outline-offset: 2px; }
+  #scrubber:disabled { cursor: default; }
+  #scrubber:disabled::-webkit-slider-thumb { visibility: hidden; }
+  #scrubber:disabled::-moz-range-thumb { visibility: hidden; }
+
+  /* ---- bottom: the recorder band ---- */
+  #recorder { left: 36px; top: 886px; width: 1848px; height: 170px; }
+
+  /* ---- the builder's row: its place is always kept, it is only drawn when asked for ---- */
+  #builder { left: 36px; top: 1061px; width: 1848px; display: grid; grid-template-columns: repeat(8, 1fr); visibility: hidden; }
+  #builder span { white-space: nowrap; overflow: hidden; }   /* eight fixed places: a longer value moves nothing */
+  #builder.on { visibility: visible; }
+  #builder b { text-transform: none; font: 500 14px/1 var(--font); color: var(--figure); margin-left: 8px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+</style>
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/addons/" } }</script>
+</head>
+<body>
+<div id="stage">
+  <header class="plate engraved"><span class="name">Pulsescape</span><span>Experimental</span><span>Estimates only</span><span>Not a medical device</span></header>
+  <div id="flags"></div>
+  <button id="setup" class="key" aria-expanded="false" aria-controls="sheet">Setup<span class="hint" aria-hidden="true">S</span></button>
+
+  <section id="sheet" hidden aria-label="Setup">
+    <span class="engraved" style="top:0">Source</span>
+    <select id="rec" class="key" aria-label="Recording"></select>
+    <select id="speed" class="key" aria-label="Speed">
+      <option value="1">1 x speed</option><option value="2">2 x speed</option><option value="4">4 x speed</option>
+    </select>
+    <button id="play" class="key main">Replay</button>
+    <button id="stop" class="key" disabled>Stop</button>
+    <span id="sourcesaid" class="value"></span>
+    <div class="rule" style="top:140px"></div>
+    <span class="engraved" style="top:158px">Method</span>
+    <div id="methods" role="group" aria-label="Method">
+      <button class="key" data-method="pos" aria-pressed="false">POS</button>
+      <button class="key" data-method="chrom" aria-pressed="false">CHROM</button>
+      <button class="key" data-method="green" aria-pressed="false">GREEN</button>
+    </div>
+    <span class="engraved" style="top:252px">Compare with a baseline</span>
+    <select id="baselinesel" class="key" aria-label="Baseline to compare with"><option value="">none</option></select>
+    <input id="baselinename" class="field" maxlength="40" placeholder="a name, for example before" aria-label="Name for a new baseline">
+    <button id="baselinesave" class="key">Save this map</button>
+    <span id="baselinenote" class="value"></span>
+    <div class="rule" style="top:424px"></div>
+    <span class="engraved" style="top:442px">Face shape</span>
+    <select id="shapesel" class="key" aria-label="Shape of the 3D face"><option value="">generic mask</option></select>
+    <label id="scanadd" class="key">Add a 3D scan (.glb)<input id="scanfile" type="file" hidden></label>
+    <div id="scanbox" hidden>
+      <div id="scannote"></div>
+      <div id="scanactions"></div>
+    </div>
+    <button id="done" class="key">Done</button>
+  </section>
+
+  <section id="rate">
+    <div class="head"><span class="engraved">Estimated heart rate</span><span class="engraved">Beats a minute</span></div>
+    <div id="numeral" class="window"></div>
+    <span id="surelabel" class="engraved">How sure</span>
+    <div id="ladder"></div>
+    <div id="halves" class="value">The top half follows the last minute. The bottom half is the last 10 seconds. They slide apart when they differ.</div>
+    <span id="methodslabel" class="engraved">Each method's own reading</span>
+    <svg id="scale" viewBox="0 0 560 140" aria-label="Each method's own reading, on one scale"></svg>
+    <div id="note" class="window"><span class="value"></span></div>
+  </section>
+
+  <section id="face">
+    <canvas id="face3d" aria-label="3D face coloured by the estimated pulse map"></canvas>
+    <canvas id="face3dbefore" aria-label="3D face coloured by the saved baseline's estimated pulse map"></canvas>
+    <div id="pairsays">
+      <div id="saybefore"><span class="engraved">Before</span><span class="value"></span></div>
+      <div id="saynow"><span class="engraved">Now</span></div>
+    </div>
+    <button id="pair" class="key" aria-pressed="false">Before / after<span class="hint" aria-hidden="true">A</span></button>
+    <div id="views" class="choices col" role="group" aria-label="What the face shows"></div>
+    <div id="last" class="engraved">Last</div>
+    <div id="region" aria-live="off"></div>
+    <div id="caption"><span class="engraved"></span><span class="value"></span></div>
+    <div id="key"></div>
+  </section>
+
+  <section id="scrub">
+    <span id="scrublabel" class="engraved">Recording</span>
+    <span id="scrubat" class="value"></span>
+    <div id="scrubtrack" class="window"><div id="scrubdone"></div></div>
+    <input id="scrubber" type="range" min="0" max="1" step="0.1" value="0" disabled aria-label="Where in the recording, in seconds. Drag to replay from there.">
+    <span id="scrubend" class="value"></span>
+  </section>
+
+  <section id="recorder" class="window"></section>
+
+  <div id="builder" class="engraved"></div>
+</div>
+<script type="module" src="./viewer.js"></script>
+</body>
+</html>

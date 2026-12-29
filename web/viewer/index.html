@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pulsescape viewer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f14; --panel: #131922; --line: #263040; --text: #e6edf3; --dim: #8b949e;
+      --ok: #3fb950; --warn: #d29922; --bad: #f85149; --accent: #2f81f7;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text);
+           font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 32px; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+    h1 { font-size: 20px; margin: 0; letter-spacing: .02em; }
+    .note { color: var(--dim); font-size: 13px; margin: 4px 0 16px; }
+    .methods { margin-left: auto; display: flex; background: var(--panel); border-radius: 8px; padding: 3px; }
+    .methods button { font: inherit; font-size: 13px; font-weight: 600; color: var(--dim); background: none;
+                      border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+    .methods button.on { background: var(--accent); color: #fff; }
+
+    #status { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .chip { background: var(--panel); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+    .chip b { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .chip .k { color: var(--dim); margin-right: 6px; }
+    .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); } .dim { color: var(--dim); }
+    .accent { color: var(--accent); }
+
+    #replaybar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; color: var(--dim); }
+    #replaybar select, #replaybar button { font: inherit; color: var(--text); background: var(--panel);
+                                           border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+    #replaybar select#rec { max-width: min(420px, 100%); }
+    #replaybar button { cursor: pointer; font-weight: 600; }
+    #banner { background: #1b2a44; border: 1px solid var(--accent); color: var(--text); border-radius: 8px;
+              padding: 8px 12px; margin-bottom: 12px; font-size: 14px; }
+    #banner b { color: var(--accent); letter-spacing: .05em; }
+
+    #hero { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 32px; background: var(--panel);
+            border-radius: 12px; padding: 16px 20px; margin-bottom: 12px; }
+    #hero .label { color: var(--dim); font-size: 13px; }
+    #bpm { font-size: 56px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+    #bpm small { font-size: 18px; font-weight: 500; color: var(--dim); margin-left: 6px; }
+    #quality { font-size: 14px; }
+    #compare { margin-left: auto; font-size: 13px; border-collapse: collapse; }
+    #compare th { color: var(--dim); font-weight: 500; text-align: left; padding: 2px 12px 2px 0; }
+    #compare td { padding: 2px 12px 2px 0; font-variant-numeric: tabular-nums; }
+    #compare tr.on td:first-child { color: var(--accent); font-weight: 600; }
+    #compare:has(tbody:empty) { display: none; }
+    /* Old numbers: everything that came from results fades; the reason stays readable. */
+    body.stale #bpm, body.stale #compare, body.stale #rows, body.stale .chip.result { opacity: .35; }
+    #waiting { color: var(--dim); padding: 24px 0; }
+
+    .row { display: grid; grid-template-columns: 130px 1fr 150px; gap: 12px; align-items: center;
+           background: var(--panel); border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; }
+    .row .name { font-weight: 600; }
+    .row .name i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+    .row canvas { width: 100%; height: 80px; display: block; }
+    .row .stats { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+    .row .stats b { font-size: 20px; }
+    footer { margin-top: 20px; color: var(--dim); font-size: 12px; }
+
+    /* Pulse map (Phase 2) */
+    #pulsemap { background: var(--panel); border-radius: 12px; padding: 14px 16px 16px; margin-bottom: 12px; }
+    .maphead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+    #pulsemap h2 { font-size: 16px; margin: 0; }
+    #pulsemap h2 small { color: var(--dim); font-weight: 500; font-size: 13px; margin-left: 6px; }
+    .views, .speeds { display: flex; flex-wrap: wrap; gap: 2px; background: var(--bg); border-radius: 8px; padding: 3px; }
+    .views { margin-left: auto; }
+    .views button, .speeds button { font: inherit; font-size: 13px; font-weight: 600; color: var(--dim); background: none;
+                                    border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+    .views button.on, .speeds button.on { background: var(--accent); color: #fff; }
+    #mapstatus { font-size: 13px; margin: 8px 0 10px; }
+    .mapbody { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 12px 18px; }
+    .stage { position: relative; min-width: 0; }
+    #face3d { display: block; width: 100%; height: 470px; touch-action: pan-y; cursor: grab; border-radius: 10px;
+              background: radial-gradient(ellipse at 50% 42%, #1d2532 0%, #0d1218 78%); }
+    #face3d:active { cursor: grabbing; }
+    #stagemsg { position: absolute; inset: 40% 16px auto; text-align: center; color: var(--warn); font-size: 14px; }
+    .stagenote { color: var(--dim); font-size: 12px; margin-top: 6px; }
+    #mapinfo { font-size: 13px; min-height: 2.9em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .mapside { display: flex; flex-direction: column; gap: 14px; font-size: 13px; min-width: 0; }
+    .mapside p { margin: 0; }
+    .legend .lt { font-weight: 600; margin-bottom: 6px; }
+    .legend .bar { height: 14px; border-radius: 4px; }
+    .legend .ticks { position: relative; height: 18px; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .legend .ticks span { position: absolute; top: 2px; white-space: nowrap; }
+    .legend .ends { display: flex; justify-content: space-between; gap: 8px; color: var(--dim); font-size: 12px; }
+    .legend .unit { color: var(--dim); font-size: 12px; margin-top: 4px; }
+    .legend .sw { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--dim); }
+    .legend .sw i { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+    .legend .sw i.wide { width: 56px; height: 10px; }
+    #anim { display: flex; flex-direction: column; gap: 6px; }
+    #anim[hidden] { display: none; }
+    #phasechart { width: 100%; height: 54px; display: block; background: var(--bg); border-radius: 6px; }
+    .speeds { align-self: flex-start; align-items: center; }
+    .speeds span { color: var(--dim); font-size: 12px; padding: 0 6px; }
+    #baselinebox { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
+    #baselinebox .brow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    #baselinebox select, #baselinebox input, #baselinebox button { font: inherit; font-size: 13px; color: var(--text);
+      background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; }
+    #baselinebox input { flex: 1 1 140px; }
+    #baselinebox select { flex: 1 1 120px; }
+    #baselinebox button { cursor: pointer; font-weight: 600; }
+    #baselinebox button:disabled { opacity: .45; cursor: default; }
+    /* Shape: the generic mask or a 3D scan of your own face (scanpanel.js) */
+    .scanbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--dim); }
+    .scanbar select, .scanbar .filebtn, #scanactions button { font: inherit; font-size: 13px; color: var(--text); background: var(--bg);
+      border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; }
+    .scanbar select { flex: 0 1 300px; }
+    .scanbar .filebtn, #scanactions button { cursor: pointer; font-weight: 600; }
+    #scanactions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    #scanbox { margin-top: 8px; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+    #scanbox[hidden] { display: none; }
+    #scanactions { display: flex; flex-wrap: wrap; gap: 6px; }
+    #scanactions:empty { display: none; }
+    /* Old map: the colours and numbers fade; the reason stays readable. */
+    #pulsemap.stale .mapresult { opacity: .35; }
+    @media (max-width: 800px) {
+      .mapbody { grid-template-columns: minmax(0, 1fr); }
+      #face3d { height: min(112vw, 460px); }
+      .views { margin-left: 0; }
+    }
+
+    @media (max-width: 640px) {
+      .row { grid-template-columns: 1fr 110px; }
+      .row canvas { grid-column: 1 / -1; grid-row: 2; }
+      #compare { margin-left: 0; }
+    }
+  </style>
+  <!-- three.js (vendored by `python -m pulsescape vendor`): lets modules say import "three". -->
+  <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/addons/" } }</script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Pulsescape · live</h1>
+    <div class="methods" id="methods">
+      <button data-method="pos">POS</button>
+      <button data-method="chrom">CHROM</button>
+      <button data-method="green">GREEN</button>
+    </div>
+  </header>
+  <p class="note">Experimental visualization, not a medical device. Heart rates shown are estimates and can be wrong.</p>
+
+  <div id="replaybar">
+    <span>Replay a recording</span>
+    <select id="rec" aria-label="Recording"></select>
+    <select id="speed" aria-label="Speed">
+      <option value="1">1×</option><option value="2">2×</option><option value="4">4×</option>
+    </select>
+    <button id="play">Replay</button>
+    <button id="stop" hidden>Stop replay</button>
+  </div>
+  <div id="banner" hidden></div>
+
+  <div id="status"></div>
+
+  <section id="hero">
+    <div>
+      <div class="label">Estimated heart rate (whole face, newest 10 s)</div>
+      <div id="bpm">–<small>BPM</small></div>
+    </div>
+    <div id="quality" class="dim">waiting for data</div>
+    <table id="compare">
+      <thead><tr><th>method</th><th>BPM</th><th>SNR</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section id="pulsemap">
+    <div class="maphead">
+      <h2>Pulse map <small>estimated · experimental · not a diagnosis</small></h2>
+      <div class="views" id="views" role="group" aria-label="Map view">
+        <button data-view="strength">Strength</button>
+        <button data-view="timing">Timing</button>
+        <button data-view="confidence">Confidence</button>
+        <button data-view="symmetry">Left vs right</button>
+        <button data-view="change">Change vs baseline</button>
+        <button data-view="animation">Heartbeat (slow motion)</button>
+        <button data-view="flush">Pulse on the face</button>
+      </div>
+    </div>
+    <div id="mapstatus" class="dim">Waiting for the pulse map…</div>
+    <div class="mapbody">
+      <div class="stage">
+        <canvas id="face3d" class="mapresult" aria-label="3D face coloured by the estimated pulse map"></canvas>
+        <div id="stagemsg" hidden></div>
+        <div class="stagenote">Shown as in a mirror, like the phone screen: your right cheek is on the right.
+          Drag to turn the face; double-click to face it again.</div>
+        <div id="mapinfo" class="mapresult"></div>
+        <div class="scanbar">
+          <label for="shapesel">Shape</label>
+          <select id="shapesel" aria-label="Shape of the 3D face"><option value="">generic mask</option></select>
+          <label class="filebtn">Add a 3D scan of your face (.glb)<input id="scanfile" type="file" hidden></label>
+          <span>or send it from the phone: open this server's address there, ending in <code>/scan/</code></span>
+        </div>
+        <div id="scanbox" hidden>
+          <div id="scannote" class="dim"></div>
+          <div id="scanactions" class="brow"></div>
+        </div>
+      </div>
+      <div class="mapside">
+        <div id="legend" class="legend mapresult"></div>
+        <div id="anim" class="mapresult" hidden>
+          <canvas id="phasechart" aria-label="Average beat with the moment shown"></canvas>
+          <div id="animtext" class="dim"></div>
+          <div class="speeds" id="speeds"><button data-period="0">real speed</button><span>or 1 beat per</span><button data-period="2">2 s</button><button data-period="8">8 s</button></div>
+        </div>
+        <p id="symmetry" class="mapresult"></p>
+        <div id="baselinebox">
+          <div class="brow"><label for="baselinesel">Compare with baseline</label>
+            <select id="baselinesel"><option value="">none</option></select></div>
+          <div id="baselinesummary" class="mapresult"></div>
+          <div class="brow"><input id="baselinename" maxlength="40" placeholder="name, e.g. rested-morning" aria-label="Baseline name">
+            <button id="baselinesave">Save map as baseline</button></div>
+          <div id="baselinenote" class="dim"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="waiting">Waiting for the phone (or replay a recording above, or run <code>python -m pulsescape simulate</code>)…</div>
+  <section id="rows"></section>
+
+  <footer>
+    Waveforms: pulse signal per patch, band-passed 0.7–4 Hz, in % of the patch's brightness, last 10 s.
+    SNR: how much the heart-rate peak stands out from other rhythms in 0.7–4 Hz (above 3 dB clear, 0–3 dB weak,
+    below 0 unclear). A guide to signal quality, not proof that the number is right.
+    <br>Pulse map: for each small skin region, how strongly (and how early or late) its colour moves in step with the
+    whole face's heartbeat over the last 30 s. A map of the skin's pulsing (blood volume changing with each beat), not of
+    blood flow speed. Estimated and experimental; grey regions are not trusted.
+    <br>Pulse on the face: the same map shown as an exaggerated flush. Red pumps where the skin pulses, blue marks skin that
+    pulses less than the rest of this face at this moment (not less than any norm). What pumps is the average heartbeat,
+    replayed. A 3D scan of your face, if you add one, is kept on this PC only and changes how the map looks, not what is measured.
+  </footer>
+</main>
+<script type="module" src="viewer.js"></script>
+</body>
+</html>

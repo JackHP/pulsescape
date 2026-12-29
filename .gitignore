@@ -1,0 +1,45 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Session recordings: per-frame numbers only, but personal data and can be
+# large. Never committed.
+recordings/
+
+# Saved pulse-map baselines (pulsescape/baseline.py): physiological data
+# too. Never committed.
+baselines/
+
+# 3D scans of your face (pulsescape/scans.py): a picture of a face.
+# Never committed.
+scans/
+
+# Clips and their cover pictures (a face).
+clips/
+
+# Video files must never be committed (raw video is never stored by default;
+# Phase 3 ProRes reference files live outside the repo).
+*.mov
+*.mp4
+*.m4v
+
+# Local HTTPS certificate + private key, generated per machine by
+# `python -m pulsescape cert`
+certs/
+
+# Third-party browser libraries + model, downloaded by a script (pinned + hashed)
+web/vendor/
+
+# Local tool settings
+.claude/settings.local.json
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Throwaway files of experiments
+experiments/scratch/

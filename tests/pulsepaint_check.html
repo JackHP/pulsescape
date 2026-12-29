@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- Browser check for web/phone/pulsepaint.js (run by tests/test_pulsepaint.py in
+     headless Chrome/Edge, or open it by hand from a server at the repo root).
+     Draws the pulse view's flush on the standard face shape over a flat skin
+     colour, three times, and reads pixels back to check the drawing. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Pulse painter check</title>
+  <style>
+    body { margin: 0; background: #0b0f14; color: #e6edf3; font: 14px system-ui, sans-serif; }
+    #row { display: flex; gap: 12px; padding: 12px; }
+    figure { margin: 0; }
+    figcaption { padding: 6px 0; }
+    .stage { position: relative; width: 360px; height: 480px; background: #2a2f36; overflow: hidden; }
+    .skin { position: absolute; left: 12%; top: 4%; width: 76%; height: 92%; border-radius: 50%; }
+    .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; filter: blur(6px); }
+    pre { padding: 0 12px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div id="row"></div>
+  <pre id="result">running</pre>
+  <script type="module">
+    import { parseRegions } from "../web/phone/regions.js";
+    import { DEFAULT_GAIN, balancedTint, buildMesh, vertexOpacity } from "../web/phone/pulseface.js";
+    import { createPulsePainter } from "../web/phone/pulsepaint.js";
+
+    const W = 720, H = 960;
+    const SKIN = [190, 130, 110];
+    const result = {};
+    try {
+      const data = await (await fetch("../shared/regions.json")).json();
+      const regions = parseRegions(data);
+      const mesh = buildMesh(regions);
+      // The standard face shape, front on: "v x y z" lines, centimetres, y up.
+      const obj = await (await fetch("../shared/canonical_face_model.obj")).text();
+      const cm = obj.split("\n").filter((l) => l.startsWith("v ")).map((l) => l.split(/\s+/).slice(1, 3).map(Number));
+      const scale = 0.7 * W / (Math.max(...cm.map((p) => p[0])) - Math.min(...cm.map((p) => p[0])));
+      const points = cm.map(([x, y]) => [W / 2 + x * scale, H * 0.48 - y * scale]);
+
+      const tint = balancedTint(SKIN);
+      const level = 0.3 / DEFAULT_GAIN; // the high point of a beat that peaks at 30% opacity
+      // "Cooled": the subject's left cheek pulses a third as much.
+      const cooled = data.regions.map((r) => (r.side === "left" && r.centre[1] < 0.5 && r.centre[1] > -5.5 && Math.abs(r.centre[0]) > 2 ? 0.33 : 1));
+      const panels = [
+        ["Low point of a beat: your face as it is", regions.map(() => 0)],
+        ["High point of a beat", regions.map(() => level)],
+        ["High point, left cheek cooled (pulses 1/3 as much)", cooled.map((s) => s * level)],
+      ];
+      result.panels = panels.map(([caption, levels], n) => {
+        const figure = document.createElement("figure");
+        figure.innerHTML = `<div class="stage"><div class="skin" style="background: rgb(${SKIN})"></div><canvas></canvas></div><figcaption></figcaption>`;
+        figure.querySelector("figcaption").textContent = caption;
+        document.getElementById("row").append(figure);
+        const canvas = figure.querySelector("canvas");
+        const painter = createPulsePainter(canvas, mesh);
+        if (!painter) throw new Error("no WebGL");
+        const opacity = vertexOpacity(mesh, Float32Array.from(levels), DEFAULT_GAIN);
+        painter.draw(points, W, H, opacity, tint);
+        // Read back what was drawn (must happen straight after drawing).
+        const gl = canvas.getContext("webgl");
+        const pixel = (x, y) => {
+          const out = new Uint8Array(4);
+          gl.readPixels(Math.round(x), Math.round(H - y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+          return [...out];
+        };
+        const inner = mesh.landmarks.map((lm, v) => v).filter((v) => mesh.feather[v] === 1);
+        const rim = mesh.landmarks.map((lm, v) => v).filter((v) => mesh.feather[v] === 0);
+        const probe = (v) => ({ expectedOpacity: opacity[v], rgba: pixel(...points[mesh.landmarks[v]]) });
+        return {
+          caption, size: [canvas.width, canvas.height],
+          inner: inner.filter((_, k) => k % 8 === 0).map(probe),
+          rim: rim.filter((_, k) => k % 16 === 0).map(probe),
+          corner: pixel(5, 5),
+        };
+      });
+      result.tint = tint;
+      result.ok = true;
+    } catch (err) {
+      result.ok = false;
+      result.error = String(err?.stack ?? err);
+    }
+    document.getElementById("result").textContent = JSON.stringify(result);
+    document.title = "done";
+  </script>
+</body>
+</html>

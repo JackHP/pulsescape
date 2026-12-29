@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pulsescape phone</title>
+  <style>
+    :root { color-scheme: dark; --ok: #3fb950; --bad: #f85149; --dim: #8b949e; }
+    * { box-sizing: border-box; }
+    body { font: 15px/1.4 -apple-system, system-ui, sans-serif; margin: 0;
+           padding: max(10px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+           background: #0b0f14; color: #e6edf3; }
+    #status { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    #status div { background: #161b22; border-radius: 8px; padding: 6px 8px; }
+    #status .label { display: block; font-size: 11px; color: var(--dim);
+                     text-transform: uppercase; letter-spacing: .04em; }
+    #status span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .ok { color: var(--ok); } .bad { color: var(--bad); }
+    /* Aiming aids: a steadiness bar (full and green = still), the PC's estimate, a reference rate to note. */
+    #aim { margin: 10px 0 0; }
+    #aim p { margin: 6px 0; font-size: 14px; }
+    #aim-estimate { font-weight: 600; }
+    #aim-bar { height: 10px; border-radius: 5px; background: #21262d; overflow: hidden; }
+    #aim-fill { height: 100%; width: 0; background: var(--bad); transition: width 0.3s; }
+    #aim-fill.good { background: var(--ok); } #aim-fill.fair { background: #d29922; }
+    #aim .row input[type=number] { width: 5.5em; font-size: 16px; padding: 6px; margin-left: auto; }
+    #aim .row button { padding: 6px 12px; }
+    /* Video and dot overlay share one box; both mirrored like a selfie camera
+       (not for the rear camera: class "unmirrored"). */
+    #stage { position: relative; width: 100%; margin: 0 auto;
+             max-width: calc(58vh * var(--aspect, 0.5625)); transform: scaleX(-1);
+             /* The box has the picture's shape (set from the frame size), whatever the video element thinks. */
+             aspect-ratio: var(--aspect, 0.5625);
+             border-radius: 10px; overflow: hidden; background: #000; }
+    #stage.unmirrored { transform: none; }
+    /* Everything fills the box, stacked: the video (hidden under #frame, the
+       copy of each picture that is actually measured), then the pulse view's
+       flush, then the dots and outlines. */
+    #stage video, #stage canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+    #stage video { object-fit: contain; }
+    /* The pulse view's flush: blurred a little so it has no hard edges. */
+    #pulse { filter: blur(6px); visibility: hidden; }
+    #pulse-panel { background: #161b22; border-radius: 10px; padding: 8px 10px; margin-top: 10px; }
+    #pulse-panel p { margin: 6px 0; font-size: 13px; color: var(--dim); }
+    #pulse-panel #pulse-status { color: inherit; font-size: 14px; min-height: 1.4em;
+                                 font-variant-numeric: tabular-nums; }
+    #pulse-panel label { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+    #pulse-panel input { flex: 1; }
+    #patch-info { min-height: 1.2em; margin: 8px 0 0; font-size: 13px; color: var(--dim);
+                  font-variant-numeric: tabular-nums; }
+    #message { min-height: 1.4em; margin: 10px 0; }
+    #message.bad { color: var(--bad); }
+    .buttons { display: flex; gap: 8px; }
+    button { flex: 1; font: inherit; font-weight: 600; padding: 13px; border: 0; border-radius: 10px;
+             background: #2f81f7; color: #fff; }
+    button.secondary { background: #30363d; }
+    button:disabled { opacity: .5; }
+    details { margin-top: 14px; background: #161b22; border-radius: 10px; padding: 8px 10px; }
+    summary { font-weight: 600; }
+    #camera-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+    #camera-table th { text-align: left; color: var(--dim); font-weight: 500; }
+    #camera-table td, #camera-table th { padding: 4px 4px 4px 0; vertical-align: top;
+                                         border-top: 1px solid #30363d; }
+    #camera-notes, #camera-lock-summary, #camera-help { font-size: 13px; color: var(--dim); margin: 8px 0 0; }
+    #camera-said { font-size: 14px; min-height: 1.4em; margin: 6px 0 0; }
+    .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 14px; }
+    .row select, .row input[type=range] { flex: 1; min-width: 0; font: inherit; }
+    .row select { padding: 8px; border-radius: 8px; border: 1px solid #30363d; background: #0b0f14; color: inherit; }
+    .row input[type=checkbox] { width: 24px; height: 24px; margin-left: auto; }
+    .row output { min-width: 3.5em; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+    #kept { margin: 12px 0; font-size: 14px; }
+    #kept p { margin: 0 0 8px; }
+    footer { margin-top: 18px; color: var(--dim); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header id="status">
+    <div><span class="label">Link</span><span id="st-link">idle</span></div>
+    <div><span class="label">Face</span><span id="st-face">–</span></div>
+    <div><span class="label">FPS</span><span id="st-fps">–</span></div>
+    <div><span class="label">ms / frame</span><span id="st-proc">–</span></div>
+    <div><span class="label">Sent</span><span id="st-sent">0</span></div>
+    <div><span class="label">Screen awake</span><span id="st-wake">–</span></div>
+    <div><span class="label">Recording</span><span id="st-rec">–</span></div>
+    <div><span class="label">Works without PC</span><span id="st-offline">–</span></div>
+    <div><span class="label">Round trip</span><span id="st-rtt">–</span></div>
+    <div><span class="label">Motion sensors</span><span id="st-motion">–</span></div>
+  </header>
+
+  <div id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="frame"></canvas>
+    <canvas id="pulse"></canvas>
+    <canvas id="overlay"></canvas>
+  </div>
+  <p id="far-note" hidden>Looking for a face only where you tapped (the dashed square).
+    <button id="far-everywhere" class="secondary">Look everywhere</button></p>
+
+  <div id="aim" hidden>
+    <div id="aim-bar"><div id="aim-fill"></div></div>
+    <p id="aim-text">–</p>
+    <p id="aim-estimate"></p>
+    <div class="row">
+      <span>Reference heart rate</span>
+      <input id="ref-bpm" type="number" inputmode="numeric" min="20" max="250" placeholder="e.g. 72">
+      <button id="ref-send" class="secondary">Note</button>
+      <output id="ref-said"></output>
+    </div>
+  </div>
+
+  <p id="patch-info"></p>
+  <p id="message">Tap Start. Hold the phone at face height, about 40 cm away.</p>
+  <p id="tour-status" hidden></p>
+  <div id="kept" hidden>
+    <p id="kept-text"></p>
+    <div class="buttons">
+      <button id="kept-send" class="secondary">Send to the PC</button>
+      <button id="kept-delete" class="secondary">Delete from this phone</button>
+    </div>
+  </div>
+  <div class="buttons">
+    <button id="start">Start</button>
+    <button id="toggle-dots" class="secondary" disabled>Hide overlay</button>
+    <button id="toggle-pulse" class="secondary" disabled>Show pulse</button>
+  </div>
+  <div id="pulse-panel" hidden>
+    <p id="pulse-status"></p>
+    <label>Amplified <span><span id="pulse-gain-label"></span>x</span>
+      <input id="pulse-gain" type="range" min="30" max="400" step="10" value="200"></label>
+    <p>The face in the picture, with each heartbeat's flush made visible. The real colour change is about a
+      thousandth of the skin's brightness, so it is amplified; the colour is a deep red chosen so
+      that this screen's glow on your face doesn't disturb the measurement. The beat comes from the
+      forehead and cheek patches; each area of skin then pulses as strongly as its own estimated
+      pulse, so an area whose colour pulses less shows weaker; an area too noisy to tell is drawn like the
+      rest of the face. A hand over your face is skin with a pulse of its own, so it pulses too:
+      an area that stops looking like your face (covered, or a big change of pose or light) is
+      measured afresh, shown by what is there now, and left out of the two strengths until it
+      looks like your face again or has stayed that way for 30 s. The two strengths compare the
+      face's own right and left side with each other (100% = like the patches; noise lowers both
+      alike; ± is one standard deviation, so differences of 20 points or less mean nothing).
+      On this screen only: nothing extra is sent or stored. Experimental estimate, not a diagnosis.</p>
+  </div>
+
+  <details id="camera-panel" hidden>
+    <summary id="camera-summary">Camera</summary>
+    <label class="row"><span>Camera</span><select id="camera-select"></select></label>
+    <label class="row"><span>Picture size</span><select id="camera-size">
+      <option value="1280x720">1280 x 720 (usual)</option>
+      <option value="1920x1080">1920 x 1080 (slower)</option>
+      <option value="3840x2160">3840 x 2160 (much slower)</option>
+    </select></label>
+    <div id="camera-controls"></div>
+    <p id="camera-said"></p>
+    <p id="camera-help">Everything this camera lets the browser set is listed above. Changing camera, size or
+      zoom changes the picture, so the measurement starts settling again. For someone at a distance:
+      rear camera, phone on a stand or tripod, zoom until the face fills about half the picture.
+      Further away than the zoom reaches: full zoom and the largest picture size; a small face is
+      looked for all over the picture (some seconds), or tap it on the picture.
+      Only measure people who know and agree.</p>
+    <p id="camera-lock-summary"></p>
+    <table id="camera-table" hidden>
+      <thead><tr><th>Control</th><th>Safari offers</th><th>Result</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="camera-notes"></p>
+  </details>
+
+  <footer>Experimental visualization. Not a medical device.</footer>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

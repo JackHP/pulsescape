@@ -1,0 +1,236 @@
+/* The instrument's look, defined once and used by both screens.
+
+   The rule behind every choice here: COLOUR BELONGS TO THE DATA. Red, blue and
+   the map's scales appear on the face and nowhere else. The instrument itself
+   has no hue, except one dull brass used for one thing only: the metronome
+   dot. What state something is in is shown by its FORM (hatched, outlined,
+   grey, solid; a flag up or down), never by a traffic-light colour.
+
+   Two kinds of box, told apart at a glance: a WINDOW shows something (dark,
+   sunk in, no outline); a KEY is pressed (lighter than the surface, outlined
+   all round, bright words). The key in force is filled bright. */
+
+@font-face {
+  /* Archivo, SIL Open Font Licence: one file with every weight (100-900) and
+     width (62-125%). Fetched by `pulsescape vendor`; without it the device's
+     own fonts are used and everything still works. */
+  font-family: "Archivo";
+  src: url("/vendor/fonts/archivo.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  /* graphite: the default, and the only look of the phone (at arm's length a
+     bright screen would light the face it is measuring) */
+  --body: #18191a;        /* the instrument's one surface */
+  --window: #222325;      /* recessed windows: where readings appear */
+  --edge-dark: #0f1011;   /* a window's upper edge (in shadow) */
+  --edge-light: #2c2d30;  /* a window's lower edge (catching light) */
+  --engrave: #3b3c3f;     /* hairlines, ticks, what is not chosen */
+  --label: #c8c4ba;       /* engraved words */
+  --figure: #f3f0e8;      /* readings */
+  --settling: #a9a69e;    /* a reading that is likely but not yet confirmed */
+  --old: #6f6d68;         /* a reading that is no longer live */
+  --faint: #55565a;       /* a name waiting its turn: an empty window, a state not reached */
+  --brass: #a08c68;       /* the metronome dot: nothing else */
+  --plate: #131415;       /* behind the face: darker than the body, so the map's colours read */
+  --key: #36383c;         /* a key: lighter than the surface it stands on */
+  --key-edge: #5a5c61;    /* ...with an outline all round */
+  --key-lit: #44464b;     /* ...and lighter still under the pointer */
+  --on-figure: #18191a;   /* words on a key that is filled bright (the one in force) */
+
+  --font: "Archivo", "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  /* three sizes of words, and the numerals */
+  --t-label: 14px;        /* engraved labels (capitals, wide) */
+  --t-text: 17px;         /* values, notes */
+  --t-figure: 28px;       /* secondary figures */
+}
+
+:root[data-paper="1"] {
+  /* paper: an option for the desktop only. The face keeps its dark plate, like
+     a photograph laid on the page, so the map's colours look the same. */
+  color-scheme: light;
+  --body: #eeece5;
+  --window: #e3e0d7;
+  --edge-dark: #c9c4b8;
+  --edge-light: #f8f6f0;
+  --engrave: #cbc6ba;
+  --label: #4d4a44;
+  --figure: #17191b;
+  --settling: #6b6860;
+  --old: #a5a096;
+  --faint: #b3aea2;
+  --brass: #7d6a45;
+  --plate: #1c1d1f;
+  --key: #fbfaf6;
+  --key-edge: #a9a498;
+  --key-lit: #ffffff;
+  --on-figure: #eeece5;
+}
+
+/* ---- words ---------------------------------------------------------------------------- */
+
+.engraved {            /* a label: wide capitals, as on a lens barrel */
+  font: 600 var(--t-label)/1.2 var(--font);
+  font-stretch: 118%;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--label);
+}
+.value {               /* what a label is about, on the same baseline */
+  font: 500 var(--t-text)/1.2 var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--figure);
+}
+.figure {              /* a secondary number */
+  font: 400 var(--t-figure)/1 var(--font);
+  font-stretch: 80%;
+  font-variant-numeric: tabular-nums;
+  color: var(--figure);
+}
+.is-old { color: var(--old) !important; }
+
+/* ---- a recessed window ---------------------------------------------------------------- */
+
+.window {
+  background: var(--window);
+  border-top: 1px solid var(--edge-dark);
+  border-bottom: 1px solid var(--edge-light);
+  border-radius: 2px;
+}
+
+/* ---- the plate: said once per screen, always in the same place ------------------------- */
+
+.plate { display: flex; align-items: baseline; gap: 28px; white-space: nowrap; }
+.plate .name { font-stretch: 125%; font-weight: 700; color: var(--figure); letter-spacing: 0.2em; }
+
+/* ---- the split numeral (web/ui/numeral.js) ---------------------------------------------- */
+/* Two readings of the heart rate drawn as the two halves of one number. The
+   upper half is the rate followed over the last minute, the lower the newest
+   10-second reading. The lower half is shifted sideways by how much they
+   disagree; when they agree the halves meet. How sure the reading is shows in
+   how the digits are drawn: hatched (still collecting), outline (a best
+   guess), grey (likely), solid (clear). */
+
+.numeral { position: relative; overflow: hidden; }
+.numeral .half {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font);
+  font-stretch: 70%;
+  font-weight: 300;
+  font-size: var(--numeral-size, 280px);
+  line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--figure);
+  white-space: nowrap;
+}
+.numeral .upper { clip-path: inset(0 0 50% 0); }
+.numeral .lower { clip-path: inset(50% 0 0 0); transform: translateX(var(--shift, 0px)); transition: transform 600ms ease; }
+.numeral .hair {   /* the line where the two halves meet: fades when they agree */
+  position: absolute; left: 8%; right: 8%; top: 50%; height: 1px;
+  background: var(--engrave); transition: opacity 250ms linear;
+}
+.numeral[data-fused="1"] .hair { opacity: 0; }
+.numeral .half[data-form="outline"] { color: transparent; -webkit-text-stroke: var(--numeral-stroke, 2px) var(--figure); }
+.numeral .half[data-form="grey"] { color: var(--settling); }
+.numeral .half[data-form="solid"] { color: var(--figure); }
+.numeral .half[data-form="hatched"] {
+  color: transparent; -webkit-text-stroke: 0;
+  background: repeating-linear-gradient(135deg, var(--faint) 0 3px, transparent 3px 9px);
+  -webkit-background-clip: text; background-clip: text;
+}
+.numeral .half i {   /* no number yet: a hatched block where each digit will be */
+  display: inline-block; width: 0.42em; height: 0.69em; margin: 0 0.035em;
+  background: repeating-linear-gradient(135deg, var(--faint) 0 3px, transparent 3px 9px);
+}
+.numeral.is-old .half { color: var(--old); -webkit-text-stroke-color: var(--old); }
+/* which reading each half is, in words: "LAST MINUTE" by the upper half, "LAST 10 s" and its own number by the lower */
+.numeral .tag { position: absolute; left: 16px; text-transform: none; }  /* written as given: a unit keeps its small s */
+.numeral .tag b { font: inherit; color: var(--figure); margin-left: 12px; font-variant-numeric: tabular-nums; }
+.numeral .tag.t60 { top: 14px; }
+.numeral .tag.t10 { bottom: 14px; }
+.numeral .tag.count { left: auto; right: 16px; bottom: 14px; }
+
+/* how sure the reading is: the four states named once under the numeral, each over a bar. The
+   bars fill from the left up to the current state, and its name is lit: a level, read at a glance. */
+.ladder { display: flex; gap: 22px; }
+.ladder span {
+  font: 600 var(--t-label)/1 var(--font); font-stretch: 118%; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint);
+  padding-bottom: 8px; border-bottom: 4px solid var(--engrave);
+}
+.ladder span.reached { border-bottom-color: var(--figure); }
+.ladder span.on { color: var(--figure); }
+
+/* ---- flag windows (web/ui/flags.js): always there; a flag drops in when something is up -- */
+
+.flags { display: flex; gap: 10px; }
+.flag { position: relative; overflow: hidden; height: 34px; width: 220px; display: flex; align-items: center; }
+.flag .what { padding-left: 12px; color: var(--faint); }         /* the window's own name, when empty */
+.flag .down {                                                     /* the flag itself */
+  position: absolute; inset: 0; display: flex; align-items: center; gap: 10px;
+  background: var(--window);
+  transform: translateY(-100%); transition: transform 160ms ease-out;
+}
+.flag[data-down="1"] .down { transform: none; }
+.flag .down::before {
+  content: ""; align-self: stretch; width: 30px; flex: none;
+  background: repeating-linear-gradient(135deg, var(--figure) 0 6px, var(--body) 6px 12px);
+}
+/* a flag's words are written as given (capitals, with units left small: "FACE LOST 4 s") */
+.flag .down span { font: 600 var(--t-label)/1 var(--font); font-stretch: 112%; letter-spacing: 0.1em; color: var(--figure); white-space: nowrap; }
+
+/* ---- choices: a bank of keys of which one is in force (filled bright) ------------------- */
+
+.choices { display: flex; gap: 6px; }
+.choices button {
+  all: unset; box-sizing: border-box; cursor: pointer; height: 36px; padding: 0 14px; display: flex; align-items: center; white-space: nowrap;
+  font: 600 var(--t-label)/1 var(--font); font-stretch: 118%; letter-spacing: 0.12em; text-transform: uppercase; color: var(--figure);
+  background: var(--key); border: 1px solid var(--key-edge); border-bottom-width: 2px; border-radius: 2px;
+}
+.choices button:hover { background: var(--key-lit); }
+.choices button:focus-visible { outline: 1px solid var(--label); outline-offset: 2px; }
+.choices button.on { background: var(--figure); color: var(--on-figure); border-color: var(--figure); }
+
+/* ---- hatching: measured, but not trusted (the same mark on the face, the picture, the key) */
+
+.hatch { background: repeating-linear-gradient(135deg, var(--old) 0 2px, transparent 2px 6px); }
+
+/* choices as a column (the views beside the face): keys of one width */
+.choices.col { flex-direction: column; }
+.choices.col button { width: 190px; }
+
+/* ---- keys: things you press or choose. Lighter than the surface, outlined all round, with a
+        thicker lower edge (it stands proud); a window is darker, sunk in and has no outline. */
+.key {
+  all: unset; box-sizing: border-box; cursor: pointer; height: 40px; padding: 0 16px;
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
+  font: 600 var(--t-label)/1 var(--font); font-stretch: 118%; letter-spacing: 0.12em; text-transform: uppercase; color: var(--figure);
+  background: var(--key); border: 1px solid var(--key-edge); border-bottom-width: 2px; border-radius: 2px;
+}
+.key:hover { background: var(--key-lit); }
+.key:focus-visible { outline: 1px solid var(--label); outline-offset: 2px; }
+.key.main { background: var(--figure); color: var(--on-figure); border-color: var(--figure); }
+.key:disabled { color: var(--faint); background: transparent; border-color: var(--engrave); cursor: default; }
+.key .hint {   /* the keyboard key that does the same */
+  margin-left: 12px; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid currentColor; border-radius: 2px; font-weight: 500; font-stretch: 100%; letter-spacing: 0; opacity: 0.7;
+}
+select.key {   /* a choice from a list: the chosen line in ordinary letters, a small mark at its right */
+  justify-content: flex-start; text-transform: none; letter-spacing: 0.01em; font-stretch: 100%; font-weight: 500; font-size: 15px;
+  color: var(--figure); padding-right: 36px; overflow: hidden; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--label) 50%), linear-gradient(135deg, var(--label) 50%, transparent 50%);
+  background-position: calc(100% - 19px) 17px, calc(100% - 13px) 17px; background-size: 6px 6px; background-repeat: no-repeat;
+}
+select.key option { background: var(--window); color: var(--figure); }
+/* in force (one of several, a switch that is on, or the sheet this key has opened): filled bright */
+.key[aria-pressed="true"], .key[aria-expanded="true"] { background: var(--figure); color: var(--on-figure); border-color: var(--figure); }
+.field {   /* a place to type: recessed, like a window */
+  all: unset; box-sizing: border-box; height: 40px; padding: 0 14px; font: 500 15px/40px var(--font); color: var(--figure);
+  background: var(--window); border-top: 1px solid var(--edge-dark); border-bottom: 1px solid var(--edge-light); border-radius: 2px;
+}
+.field::placeholder { color: var(--faint); }
+.field:focus-visible { outline: 1px solid var(--label); outline-offset: 2px; }
